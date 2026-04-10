@@ -1,6 +1,7 @@
 # Repo-specific overrides for my-service
 repository:
   description: "Example service repository"
+  visibility: public
   topics:
     - service
     - platform
