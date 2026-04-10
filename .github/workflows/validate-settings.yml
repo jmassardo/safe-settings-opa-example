@@ -1,0 +1,72 @@
+name: Validate and Auto-Approve Settings PRs
+
+on:
+  pull_request:
+    paths:
+      - '.github/settings.yml'
+      - '.github/repos/**'
+      - '.github/suborgs/**'
+
+permissions:
+  contents: read
+  pull-requests: write
+  checks: write
+
+jobs:
+  validate:
+    name: Validate Settings
+    runs-on: ubuntu-latest
+    outputs:
+      all_passed: ${{ steps.check.outputs.all_passed }}
+
+    steps:
+      - name: Checkout PR
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install conftest
+        run: |
+          CONFTEST_VERSION="0.57.0"
+          curl -sSL "https://github.com/open-policy-agent/conftest/releases/download/v${CONFTEST_VERSION}/conftest_${CONFTEST_VERSION}_Linux_x86_64.tar.gz" \
+            | tar xz conftest
+          sudo mv conftest /usr/local/bin/
+
+      - name: Get changed settings files
+        id: changed-files
+        run: |
+          files=$(git diff --name-only origin/${{ github.base_ref }}...HEAD \
+            | grep -E '^\.github/(settings\.yml|repos/|suborgs/)' || true)
+          echo "all_changed_files=$files" >> "$GITHUB_OUTPUT"
+
+      - name: Run OPA policy checks
+        id: check
+        run: |
+          all_passed=true
+          for file in ${{ steps.changed-files.outputs.all_changed_files }}; do
+            echo "Checking: $file"
+            if ! conftest test "$file" --policy policy/ --output github; then
+              all_passed=false
+            fi
+          done
+          echo "all_passed=$all_passed" >> "$GITHUB_OUTPUT"
+
+  auto-approve:
+    name: Auto-Approve PR
+    needs: validate
+    runs-on: ubuntu-latest
+    if: needs.validate.outputs.all_passed == 'true'
+
+    steps:
+      - name: Approve PR
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            await github.rest.pulls.createReview({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: context.issue.number,
+              event: 'APPROVE',
+              body: 'All settings files conform to OPA policy. Auto-approving.'
+            });

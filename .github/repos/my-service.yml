@@ -1,0 +1,29 @@
+# Repo-specific overrides for my-service
+repository:
+  description: "Example service repository"
+  topics:
+    - service
+    - platform
+
+branches:
+  - name: default
+    protection:
+      required_pull_request_reviews:
+        required_approving_review_count: 1
+        dismiss_stale_reviews: true
+        require_code_owner_reviews: false
+      required_status_checks:
+        strict: true
+        contexts:
+          - ci/build
+          - ci/test
+          - security/scan
+      enforce_admins: true
+      restrictions:
+        apps: []
+        users: []
+        teams: []
+
+teams:
+  - name: my-service-engineers
+    permission: push
